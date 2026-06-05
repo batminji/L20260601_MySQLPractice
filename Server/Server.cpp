@@ -157,9 +157,9 @@ void ProcessPacket(SOCKET ProcessSocket, const char* InBuffer)
 
 	switch (UserPacketData->data_type())
 	{
-	case UserPacket::PacketType_C2S_Register:
+	case UserPacket::PacketType_C2S_Signup:
 	{
-		auto RegisterData = UserPacketData->data_as_C2S_Register();
+		auto RegisterData = UserPacketData->data_as_C2S_Signup();
 
 		user_id = RegisterData->user_id()->c_str();
 		user_pw = RegisterData->user_pw()->c_str();
@@ -171,16 +171,17 @@ void ProcessPacket(SOCKET ProcessSocket, const char* InBuffer)
 		{
 			cout << "중복되는 아이디입니다." << endl;
 			flatbuffers::FlatBufferBuilder builder;
-			auto S2C_LoginData = UserPacket::CreateS2C_Register(
-				builder,
-				false,
-				builder.CreateString("중복되는 아이디입니다.")
+			auto S2C_Data = UserPacket::CreateS2C_Signup(
+				builder, 
+				builder.CreateString("중복되는 아이디입니다."), 
+				false
 			);
 			auto Packet = UserPacket::CreatePacketData(
 				builder,
-				UserPacket::PacketType_S2C_Register,
-				S2C_LoginData.Union()
+				UserPacket::PacketType_S2C_Signup,
+				S2C_Data.Union()
 			);
+
 			builder.Finish(Packet);
 			SendAll(ProcessSocket, builder);
 			break;
@@ -189,15 +190,15 @@ void ProcessPacket(SOCKET ProcessSocket, const char* InBuffer)
 		{
 			cout << "회원가입이 완료되었습니다." << endl;
 			flatbuffers::FlatBufferBuilder builder;
-			auto S2C_LoginData = UserPacket::CreateS2C_Register(
+			auto S2C_Data = UserPacket::CreateS2C_Signup(
 				builder,
-				true,
-				builder.CreateString("회원가입이 완료되었습니다.")
+				builder.CreateString("회원가입이 완료되었습니다."),
+				true
 			);
 			auto Packet = UserPacket::CreatePacketData(
 				builder,
-				UserPacket::PacketType_S2C_Register,
-				S2C_LoginData.Union()
+				UserPacket::PacketType_S2C_Signup,
+				S2C_Data.Union()
 			);
 			builder.Finish(Packet);
 			SendAll(ProcessSocket, builder);
@@ -279,10 +280,10 @@ void ProcessPacket(SOCKET ProcessSocket, const char* InBuffer)
 				flatbuffers::FlatBufferBuilder builder;
 				auto spawnData = UserPacket::CreateS2C_Spawn(
 					builder,
-					(uint16_t)Item.ClientSocket,  // clientsocket_id
-					&pos,                          // position (struct 포인터)
-					(int8_t)Item.Shape,            // shape
-					&col                           // color (struct 포인터)
+					(uint16_t)Item.ClientSocket,
+					&pos,
+					&col,               // color 먼저
+					(int8_t)Item.Shape  // shape 나중
 				);
 				auto UserPacketData = UserPacket::CreatePacketData(
 					builder,
@@ -301,7 +302,8 @@ void ProcessPacket(SOCKET ProcessSocket, const char* InBuffer)
 	{
 		auto MoveData = UserPacketData->data_as_C2S_Move();
 
-		Session* FindSession = MySessionManager.GetSession((SOCKET)MoveData->clientsocket_id());
+		Session* FindSession = MySessionManager.GetSession((SOCKET)MoveData->client_socket_id());
+
 		if (!FindSession) break;
 
 		switch (MoveData->direction())
